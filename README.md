@@ -43,7 +43,6 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 const CMD_UP = ['wpctl', 'set-volume', '-l', '1.0', '@DEFAULT_AUDIO_SINK@', '5%+'];
 const CMD_DOWN = ['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', '5%-'];
 
-// Commands for finer adjustment (mouse wheel)
 const CMD_UP_MICO = ['wpctl', 'set-volume', '-l', '1.0', '@DEFAULT_AUDIO_SINK@', '1%+'];
 const CMD_DOWN_MICO = ['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', '1%-'];
 
@@ -91,7 +90,6 @@ export default class VolumeButtonsExtension extends Extension {
 
     _attachScroll(widget) {
         widget.connect('scroll-event', (_actor, event) => {
-            // Ignore emulated smooth events paired with discrete mouse wheel ticks
             if (event.is_pointer_emulated())
                 return Clutter.EVENT_PROPAGATE;
 
@@ -107,11 +105,11 @@ export default class VolumeButtonsExtension extends Extension {
             }
             if (direction === Clutter.ScrollDirection.SMOOTH) {
                 const [, dy] = event.get_scroll_delta();
-                if (dy < 0) { // Scrolling up on the mouse wheel moves volume up
+                if (dy < 0) {
                     this._run(CMD_UP_MICO);
                     return Clutter.EVENT_STOP;
                 }
-                if (dy > 0) { // Scrolling down moves volume down
+                if (dy > 0) {
                     this._run(CMD_DOWN_MICO);
                     return Clutter.EVENT_STOP;
                 }
@@ -138,43 +136,48 @@ export default class VolumeButtonsExtension extends Extension {
             this._run(clickCommand);
         });
 
-        this._attachScroll(btn);
         return btn;
     }
 
     enable() {
-        // Main buttons use 5% step increase/decrease
-        this._upBtn = this._createButton('list-add-symbolic', 'Volume Up (5%)', CMD_UP);
-        this._downBtn = this._createButton('list-remove-symbolic', 'Volume Down (5%)', CMD_DOWN);
+        // Single container keeps [ - ] [ 50% ] [ + ] locked together
+        this._box = new St.BoxLayout({
+            reactive: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
 
-        // Status label displays current volume level and Mute status
+        this._downBtn = this._createButton('list-remove-symbolic', 'Volume Down', CMD_DOWN);
+        this._upBtn = this._createButton('list-add-symbolic', 'Volume Up', CMD_UP);
+
         this._volLabel = new St.Label({
             text: '--%',
             y_align: Clutter.ActorAlign.CENTER,
             style: 'padding: 0 4px; font-weight: bold;',
             reactive: true,
         });
-        this._attachScroll(this._volLabel); // Apply scroll logic to the label itself
 
-        // Insert in reverse order at index 0 so they appear as: [ + ] [ % ] [ - ]
-        Main.panel._rightBox.insert_child_at_index(this._upBtn, 0);
-        Main.panel._rightBox.insert_child_at_index(this._volLabel, 0);
-        Main.panel._rightBox.insert_child_at_index(this._downBtn, 0);
+        this._box.add_child(this._downBtn);
+        this._box.add_child(this._volLabel);
+        this._box.add_child(this._upBtn);
 
-        // Initial volume reading
+        // Attach scroll once to the parent container so scrolling anywhere on the group works
+        this._attachScroll(this._box);
+
+        Main.panel._rightBox.insert_child_at_index(this._box, 0);
+
         this._updateLabel();
     }
 
     disable() {
-        this._upBtn?.destroy();
+        this._box?.destroy();
+        this._box = null;
         this._upBtn = null;
-        this._volLabel?.destroy();
         this._volLabel = null;
-        this._downBtn?.destroy();
         this._downBtn = null;
     }
 }
 EOF
+
 ```
 
 **✅ Activation Steps:**
